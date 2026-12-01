@@ -71,7 +71,10 @@ jobs:
         - linux: py314
         - windows: py312
         - macos: py313
+<<<<<<<
         - linux: py312
+=======
+>>>>>>>
         - linux: py312-oldestdeps
           toxdeps: tox-uv tox-pypi-filter pip
         - linux: py314-devdeps
@@ -108,17 +111,37 @@ jobs:
     uses: OpenAstronomy/github-actions-workflows/.github/workflows/tox.yml@1285b95e32c783cfa40eb2ffbd6ca4cd023fb884  # v3.2.2
     permissions:
       id-token: write
+<<<<<<<
     with:
       submodules: false
       toxdeps: tox-pypi-filter
       coverage: codecov-oidc
       envs: |
+=======
+      toxdeps: tox-pypi-filter
+      coverage: codecov-oidc
+      envs: |
+
+  allowed-fail-tests:
+    needs: [core]
+    uses: OpenAstronomy/github-actions-workflows/.github/workflows/tox.yml@1285b95e32c783cfa40eb2ffbd6ca4cd023fb884  # v3.2.2
+>>>>>>>
+<<<<<<<
         - linux: py312-online
         - linux: build_docs-notebooks
           pytest: false
           cache-path: |
             docs/_build/
             docs/generated/
+=======
+      toxdeps: tox-pypi-filter
+      coverage: codecov-oidc
+      envs: |
+
+
+  build_dists:
+    # Build wheels on PRs only when labelled. Releases will only be published if tagged ^v.*
+>>>>>>>
           cache-key: docs-${{ github.run_id }}
 
   build_dists:
