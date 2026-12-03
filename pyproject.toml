@@ -11,6 +11,13 @@ description = "DKIST User Tools"
 requires-python = ">=3.12"
 readme = { file = "README.rst", content-type = "text/x-rst" }
 license-files = ["licenses/LICENSE.rst"]
+classifiers = [
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: Implementation :: CPython",
+]
 authors = [
   { name = "NSO / AURA", email = "stuart@cadair.com" },
 ]
@@ -45,9 +52,9 @@ dynamic = ["version"]
 
 [project.optional-dependencies]
 tests = [
-  "pytest>=8.0.1",
+  "pytest>=8.3.0",
   "pytest-asdf-plugin>=0.1.0",
-  "pytest-doctestplus>=1.4.0",
+  "pytest-doctestplus>=1.7.1",
   "pytest-cov>=6.0.0",
   "pytest-remotedata>=0.4.0",
   "pytest-mock>=3.14.0",
@@ -55,7 +62,7 @@ tests = [
   "pytest-httpserver>=1.1.0",
   "pytest-filter-subpackage>=0.2.0",
   "pytest-benchmark>=5.0.0",
-  "pytest-xdist>=3.6.0",
+  "pytest-xdist>=3.6.1",
   "pytest-lazy-fixtures>=1.1.0",
   "hypothesis>=6.84.0",
   "tox>=4.0.0",
