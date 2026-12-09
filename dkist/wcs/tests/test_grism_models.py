@@ -453,7 +453,7 @@ def test_refracted_angle_sine_model_unit_combinations(pixel_unit, reference_pixe
 # Parameter sets used to check the pixel <-> wavelength relation in both
 # directions: every PV term set, and only PV0-PV2 as ViSP writes them.
 ALL_GRISM_TERMS = {
-    "reference_pixel": 217.0,
+    "reference_pixel": 217.0 * u.pix,
     "reference_wavelength": 854.1738582455826 * u.nm,
     "dispersion": 0.0022975580183395555 * u.nm / u.pix,
     "groove_density": 23000.0 / u.m,
@@ -465,7 +465,7 @@ ALL_GRISM_TERMS = {
     "camera_angle": 0.8 * u.deg,
 }
 GRATING_ONLY = {
-    "reference_pixel": 500.0,
+    "reference_pixel": 500.0 * u.pix,
     "reference_wavelength": 589.6 * u.nm,
     "dispersion": 0.0013 * u.nm / u.pix,
     "groove_density": 316000.0 / u.m,
@@ -511,32 +511,34 @@ def test_pixel_from_grism_wavelength_reference_wavelength_maps_to_reference_pixe
 
     result = inverse(ALL_GRISM_TERMS["reference_wavelength"])
 
-    assert u.allclose(result, ALL_GRISM_TERMS["reference_pixel"] * u.pix)
+    assert u.allclose(result, ALL_GRISM_TERMS["reference_pixel"])
 
 
 def test_pixel_from_grism_wavelength_bare_numbers():
     """
-    Given: forward and inverse grism models built from plain numbers (lengths in m, angles in rad)
-    When: wavelengths from the forward relation are passed to PixelFromGrismWavelength
-    Then: the original pixels are recovered as plain numbers
+    Given: a PixelFromGrismWavelength model built from plain numbers (lengths in m, angles in rad)
+    When: it is evaluated at plain-number wavelengths
+    Then: it returns plain-number pixels at the hand-derived positions
     """
+    # A 2e6 /m first-order grating at 30 deg incidence refracts the 500 nm
+    # reference wavelength at 30 deg, and refracts at 45 deg the wavelength
+    # with G * lambda = sin(30 deg) + sin(45 deg). This dispersion puts that
+    # 15 deg change in refracted angle exactly one pixel from the reference.
+    groove_density = 2e6
     params = {
         "reference_pixel": 10,
         "reference_wavelength": 5e-7,
-        "dispersion": 1e-12,
-        "groove_density": 2e6,
+        "dispersion": np.tan(np.pi / 12) * np.cos(np.pi / 6) / groove_density,
+        "groove_density": groove_density,
         "spectral_order": 1,
         "incident_angle": np.pi / 6,
     }
-    alpha_out = RefractedAngleSineModel(**params)
-    to_wavelength = WavelengthFromGrismEquation(groove_density=2e6, spectral_order=1, reference_wavelength=5e-7)
-    pixels = np.array([0.0, 10.0, 20.0, 500.0])
-    wavelengths = to_wavelength(np.sin(np.pi / 6), alpha_out(pixels))
+    wavelengths = np.array([5e-7, (0.5 + np.sqrt(2) / 2) / groove_density])
 
-    recovered = PixelFromGrismWavelength(**params)(wavelengths)
+    pixels = PixelFromGrismWavelength(**params)(wavelengths)
 
-    assert not isinstance(recovered, u.Quantity)
-    assert_allclose(recovered, pixels, atol=1e-8)
+    assert not isinstance(pixels, u.Quantity)
+    assert_allclose(pixels, [10.0, 11.0])
 
 
 def test_pixel_from_grism_wavelength_unphysical_wavelength_is_nan():

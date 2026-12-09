@@ -8,8 +8,7 @@ description: |
   The analytic inverse of the FITS grating/grism spectral transform: converts
   a wavelength into a pixel coordinate by solving the grism wavelength
   equation (Greisen et al. 2006, Eq. 70) for the refracted angle and then
-  inverting the refracted-angle relation. Takes the same parameters as
-  refracted_angle_sine_model.
+  inverting the refracted-angle relation.
 
 definitions:
   scalar:

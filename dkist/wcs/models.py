@@ -64,11 +64,11 @@ def _reference_refracted_angle(
     out_of_plane_angle,
 ):
     r"""
-    Return the refracted angle at the reference wavelength, :math:`\gamma_r`.
+    Return the refracted angle at the reference wavelength, :math:`\beta_r`.
 
     Solves the grating equation (Greisen et al. 2006, Eq. 77) for the angle
     at which light of the reference wavelength leaves the grating:
-    :math:`\gamma_r = \arcsin(G m \lambda_r / \cos\epsilon - n_r \sin\alpha)`.
+    :math:`\beta_r = \arcsin(G m \lambda_r / \cos\epsilon - n_r \sin\alpha)`.
     Raises `ValueError` if the arcsin argument falls outside [-1, 1], which
     means the parameters describe no physical refracted ray.
     """
@@ -125,12 +125,12 @@ def _grism_parameter_per_wavelength(
     r"""
     Return the reference refracted angle and the grism parameter per unit wavelength.
 
-    These are :math:`\gamma_r`, from `_reference_refracted_angle`, and
+    These are :math:`\beta_r`, from `_reference_refracted_angle`, and
 
     .. math::
 
         \frac{d\Gamma}{d\lambda} = \frac{G m / \cos\epsilon - n'_r \sin\alpha}
-                                        {\cos\gamma_r \cos^2\theta},
+                                        {\cos\beta_r \cos^2\theta},
 
     which relates a wavelength offset from the reference wavelength to the
     refracted angle (Greisen et al. 2006, Eqs. 82 and 83). Shared by
@@ -267,15 +267,14 @@ class RefractedAngleSineModel(_GrismPixelModelBase):
 
     .. math::
 
-        \alpha_{out} = \sin\left(
-            \arctan\left(
-                -\tan \theta + (\lambda - \lambda_r)\frac{d\Gamma}{d\lambda}
-            \right)
-            + \gamma_r + \theta
-        \right),
+        \beta = \arctan\left(
+            -\tan \theta + (\lambda - \lambda_r)\frac{d\Gamma}{d\lambda}
+        \right) + \beta_r + \theta,
 
-    where :math:`\lambda - \lambda_r` is the wavelength offset inferred from
-    the pixel coordinate using the supplied dispersion. See Greisen et al.
+    and returns :math:`\sin\beta`. Here :math:`\beta` is the refracted angle,
+    :math:`\beta_r` its value at the reference wavelength, and
+    :math:`\lambda - \lambda_r` the wavelength offset inferred from the pixel
+    coordinate using the supplied dispersion. See Greisen et al.
     (2006), especially Eqs. (77), (82), and (83).
 
     Parameters may be given as plain numbers or as `~astropy.units.Quantity`
@@ -497,11 +496,11 @@ class PixelFromGrismWavelength(_GrismPixelModelBase):
 
     .. math::
 
-        p = p_r + \frac{\tan(\beta - \gamma_r - \theta) + \tan\theta}
+        p = p_r + \frac{\tan(\beta - \beta_r - \theta) + \tan\theta}
                        {\delta \, d\Gamma/d\lambda},
 
     where :math:`p_r` is ``reference_pixel``, :math:`\delta` is ``dispersion``,
-    :math:`\theta` is ``camera_angle``, :math:`\gamma_r` is the refracted angle
+    :math:`\theta` is ``camera_angle``, :math:`\beta_r` is the refracted angle
     at the reference wavelength and :math:`d\Gamma/d\lambda` is the grism
     parameter per unit wavelength, both computed exactly as in
     `~dkist.wcs.models.RefractedAngleSineModel`. Wavelengths for which
