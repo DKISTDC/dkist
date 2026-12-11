@@ -267,15 +267,15 @@ class RefractedAngleSineModel(_GrismPixelModelBase):
 
     .. math::
 
+        \sin\beta, \quad \text{where} \quad
         \beta = \arctan\left(
             -\tan \theta + (\lambda - \lambda_r)\frac{d\Gamma}{d\lambda}
-        \right) + \beta_r + \theta,
+        \right) + \beta_r + \theta.
 
-    and returns :math:`\sin\beta`. Here :math:`\beta` is the refracted angle,
-    :math:`\beta_r` its value at the reference wavelength, and
-    :math:`\lambda - \lambda_r` the wavelength offset inferred from the pixel
-    coordinate using the supplied dispersion. See Greisen et al.
-    (2006), especially Eqs. (77), (82), and (83).
+    Here :math:`\beta` is the refracted angle, :math:`\beta_r` its value at the
+    reference wavelength, and :math:`\lambda - \lambda_r` the wavelength offset
+    inferred from the pixel coordinate using the supplied dispersion. See
+    Greisen et al. (2006), especially Eqs. (77), (82), and (83).
 
     Parameters may be given as plain numbers or as `~astropy.units.Quantity`
     objects. ``reference_wavelength``, ``dispersion``, ``groove_density``,
