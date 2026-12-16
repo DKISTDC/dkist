@@ -1,0 +1,151 @@
+#ASDF 1.0.0
+#ASDF_STANDARD 1.6.0
+%YAML 1.1
+%TAG ! tag:stsci.edu:asdf/
+--- !core/asdf-1.1.0
+asdf_library: !core/software-1.0.0 {author: The ASDF Developers, homepage: 'http://github.com/asdf-format/asdf',
+  name: asdf, version: 6.0.0}
+history:
+  extensions:
+  - !core/extension_metadata-1.0.0
+    extension_class: asdf.extension._manifest.ManifestExtension
+    extension_uri: asdf://asdf-format.org/core/extensions/core-1.6.0
+    manifest_software: !core/software-1.0.0 {name: asdf_standard, version: 1.5.0}
+    software: !core/software-1.0.0 {name: asdf, version: 6.0.0}
+  - !core/extension_metadata-1.0.0
+    extension_class: asdf.extension._manifest.ManifestExtension
+    extension_uri: asdf://dkist.nso.edu/dkist/extensions/dkist-wcs-1.6.0
+    software: !core/software-1.0.0 {name: dkist, version: 1.19.0}
+  - !core/extension_metadata-1.0.0
+    extension_class: asdf.extension._manifest.ManifestExtension
+    extension_uri: asdf://asdf-format.org/transform/extensions/transform-1.7.0
+    manifest_software: !core/software-1.0.0 {name: asdf_transform_schemas, version: 0.6.0}
+    software: !core/software-1.0.0 {name: asdf-astropy, version: 0.12.0}
+  - !core/extension_metadata-1.0.0
+    extension_class: asdf.extension._manifest.ManifestExtension
+    extension_uri: asdf://asdf-format.org/astronomy/extensions/astronomy-1.2.0
+    manifest_software: !core/software-1.0.0 {name: asdf_standard, version: 1.5.0}
+    software: !core/software-1.0.0 {name: asdf-astropy, version: 0.12.0}
+  - !core/extension_metadata-1.0.0
+    extension_class: asdf.extension._manifest.ManifestExtension
+    extension_uri: asdf://astropy.org/astropy/extensions/units-1.3.0
+    software: !core/software-1.0.0 {name: asdf-astropy, version: 0.12.0}
+all_grism_terms: !transform/compose-1.4.0
+  forward:
+  - !transform/compose-1.4.0
+    forward:
+    - !transform/remap_axes-1.5.0
+      inputs: [x0]
+      mapping: [0, 0]
+      outputs: [x0, x1]
+    - !transform/concatenate-1.4.0
+      forward:
+      - !transform/constant-1.6.0
+        dimensions: 1
+        inputs: [x]
+        outputs: [y]
+        value: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 '',
+          value: 0.9113745452925265}
+      - !<asdf://dkist.nso.edu/tags/refracted_angle_sine_model-1.0.0>
+        camera_angle: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 deg,
+          value: 0.8}
+        dispersion: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 nm.pixel**-1,
+          value: 0.0022975580183395555}
+        groove_density: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 m**-1,
+          value: 23000.0}
+        incident_angle: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 deg,
+          value: 65.696}
+        inputs: [pixel]
+        out_of_plane_angle: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 deg,
+          value: 1.5}
+        outputs: [alpha_out]
+        reference_pixel: 217.0
+        reference_wavelength: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 nm,
+          value: 854.1738582455826}
+        refractive_index: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 '',
+          value: 1.25}
+        refractive_index_derivative: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 m**-1,
+          value: 1000.0}
+        spectral_order: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 '',
+          value: 90.0}
+      inputs: [x, pixel]
+      outputs: [y, alpha_out]
+    inputs: [x0]
+    outputs: [y, alpha_out]
+  - !<asdf://dkist.nso.edu/tags/wavelength_from_grism_equation-1.0.0>
+    groove_density: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 m**-1,
+      value: 23000.0}
+    inputs: [alpha_in, alpha_out]
+    out_of_plane_angle: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 deg,
+      value: 1.5}
+    outputs: [wavelength]
+    reference_wavelength: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 nm,
+      value: 854.1738582455826}
+    refractive_index: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 '',
+      value: 1.25}
+    refractive_index_derivative: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 m**-1,
+      value: 1000.0}
+    spectral_order: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 '',
+      value: 90.0}
+  inputs: [x0]
+  outputs: [wavelength]
+grating_only: !transform/compose-1.4.0
+  forward:
+  - !transform/compose-1.4.0
+    forward:
+    - !transform/remap_axes-1.5.0
+      inputs: [x0]
+      mapping: [0, 0]
+      outputs: [x0, x1]
+    - !transform/concatenate-1.4.0
+      forward:
+      - !transform/constant-1.6.0
+        dimensions: 1
+        inputs: [x]
+        outputs: [y]
+        value: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 '',
+          value: 0.49999999999999994}
+      - !<asdf://dkist.nso.edu/tags/refracted_angle_sine_model-1.0.0>
+        camera_angle: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 deg,
+          value: 0.0}
+        dispersion: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 nm.pixel**-1,
+          value: 116.02540378443864}
+        groove_density: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 m**-1,
+          value: 2000000.0}
+        incident_angle: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 deg,
+          value: 30.0}
+        inputs: [pixel]
+        out_of_plane_angle: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 deg,
+          value: 0.0}
+        outputs: [alpha_out]
+        reference_pixel: 10.0
+        reference_wavelength: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 nm,
+          value: 500.0}
+        refractive_index: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 '',
+          value: 1.0}
+        refractive_index_derivative: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 m**-1,
+          value: 0.0}
+        spectral_order: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 '',
+          value: 1.0}
+      inputs: [x, pixel]
+      outputs: [y, alpha_out]
+    inputs: [x0]
+    outputs: [y, alpha_out]
+  - !<asdf://dkist.nso.edu/tags/wavelength_from_grism_equation-1.0.0>
+    groove_density: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 m**-1,
+      value: 2000000.0}
+    inputs: [alpha_in, alpha_out]
+    out_of_plane_angle: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 deg,
+      value: 0.0}
+    outputs: [wavelength]
+    reference_wavelength: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 nm,
+      value: 500.0}
+    refractive_index: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 '',
+      value: 1.0}
+    refractive_index_derivative: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 m**-1,
+      value: 0.0}
+    spectral_order: !unit/quantity-1.3.0 {datatype: float64, unit: !unit/unit-1.0.0 '',
+      value: 1.0}
+  inputs: [x0]
+  outputs: [wavelength]
+...

@@ -1,12 +1,14 @@
 import numpy as np
 import pytest
 
+import asdf
 import astropy.modeling.models as m
 import astropy.units as u
 from asdf.testing.helpers import roundtrip_object
 from astropy.coordinates.matrix_utilities import rotation_matrix
 from astropy.modeling import CompoundModel
 
+from dkist.data.test import rootdir
 from dkist.wcs.models import (
     CoupledCompoundModel,
     InverseVaryingCelestialTransform,
@@ -17,6 +19,7 @@ from dkist.wcs.models import (
     VaryingCelestialTransform,
     VaryingCelestialTransform2D,
     WavelengthFromGrismEquation,
+    WavelengthFromRefractedAngleSine,
     build_grating_spectral_transform,
     varying_celestial_transform_from_tables,
 )
@@ -223,3 +226,69 @@ def test_roundtrip_grating_spectral_transform(with_grism_terms):
     assert isinstance(new_transform, CompoundModel)
     pixels = np.array([0.0, 100.0, 217.0, 300.0, 511.0])
     assert u.allclose(new_transform(pixels), transform(pixels))
+
+    # The inverse is rebuilt from the component models' analytic inverses
+    # when the file is read back, so world -> pixel still works.
+    wavelengths = transform(pixels * u.pix)
+    assert u.allclose(new_transform.inverse(wavelengths), pixels * u.pix, atol=1e-8 * u.pix)
+
+
+def test_grating_spectral_transform_inverse_not_serialized(tmp_path):
+    """
+    Given: a grating spectral transform written to an ASDF file
+    When: the file's YAML is read
+    Then: it holds no serialized inverse, because the inverse is computed from the component models
+    """
+    transform = build_grating_spectral_transform(**GRISM_PARAMS)
+    path = tmp_path / "grating.asdf"
+    asdf.AsdfFile({"transform": transform}).write_to(path)
+
+    with asdf.open(path, _force_raw_types=True) as af:
+        assert "inverse" not in af.tree["transform"]
+
+
+def test_roundtrip_wavelength_from_refracted_angle_sine():
+    params = {name: GRISM_PARAMS[name] for name in WavelengthFromRefractedAngleSine.param_names}
+    model = WavelengthFromRefractedAngleSine(**params)
+    new_model = roundtrip_object(model)
+
+    assert isinstance(new_model, WavelengthFromRefractedAngleSine)
+    for name in model.param_names:
+        old_param, new_param = getattr(model, name), getattr(new_model, name)
+        assert new_param.unit == old_param.unit
+        assert np.allclose(new_param.value, old_param.value)
+    alpha_out = np.array([0.24, 0.25, 0.26]) * u.one
+    assert u.allclose(new_model(alpha_out), model(alpha_out))
+
+
+def test_read_grating_spectral_transform_written_by_dkist_1_19():
+    """
+    Given: grating spectral transforms written by dkist 1.19.0 (dkist-wcs-1.6.0 tags),
+           which combine a constant incident-angle term with the two-input WavelengthFromGrismEquation
+    When: the file is opened with the current dkist
+    Then: the transforms load and give the same wavelengths as they did when written
+    """
+    with asdf.open(rootdir / "grating_spectral_transform-dkist-wcs-1.6.0.asdf") as af:
+        grating_only = af["grating_only"]
+        all_grism_terms = af["all_grism_terms"]
+
+    # Hand-derived: a 2e6 /m first-order grating at 30 deg incidence puts the
+    # 500 nm reference wavelength at pixel 10, and the wavelength refracted at
+    # 45 deg, (sin 30 + sin 45) / G, one pixel further on.
+    assert u.allclose(grating_only([10.0, 11.0]), [500, (0.5 + np.sqrt(2) / 2) / 2e6 * 1e9] * u.nm)
+
+    # The old file describes the same transform as one built today.
+    rebuilt = build_grating_spectral_transform(
+        reference_pixel=217,
+        reference_wavelength=854.1738582455826 * u.nm,
+        dispersion=0.0022975580183395555 * u.nm / u.pix,
+        groove_density=23000.0 / u.m,
+        spectral_order=90 * u.one,
+        incident_angle=65.696 * u.deg,
+        refractive_index=1.25 * u.one,
+        refractive_index_derivative=1000.0 / u.m,
+        out_of_plane_angle=1.5 * u.deg,
+        camera_angle=0.8 * u.deg,
+    )
+    pixels = np.array([0.0, 100.0, 217.0, 300.0, 511.0])
+    assert u.allclose(all_grism_terms(pixels), rebuilt(pixels), rtol=1e-12)

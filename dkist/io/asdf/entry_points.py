@@ -19,6 +19,7 @@ from dkist.io.asdf.converters import (
     TiledDatasetConverter,
     VaryingCelestialConverter,
     WavelengthFromGrismEquationConverter,
+    WavelengthFromRefractedAngleSineConverter,
 )
 
 
@@ -49,7 +50,8 @@ def get_extensions():
     """
     dkist_converters = [FileManagerConverter(), DatasetConverter(), TiledDatasetConverter(), InversionConverter(), ProfilesConverter(), DatasetExtraConverter()]
     wcs_converters = [VaryingCelestialConverter(), CoupledCompoundConverter(), RavelConverter(), AsymmetricMappingConverter(),
-                      RefractedAngleSineConverter(), WavelengthFromGrismEquationConverter()]
+                      RefractedAngleSineConverter(), WavelengthFromGrismEquationConverter(),
+                      WavelengthFromRefractedAngleSineConverter()]
     return [
         ManifestExtension.from_uri("asdf://dkist.nso.edu/manifests/dkist-1.8.0", converters=dkist_converters),
         ManifestExtension.from_uri("asdf://dkist.nso.edu/manifests/dkist-1.7.0", converters=dkist_converters),
@@ -60,6 +62,7 @@ def get_extensions():
         ManifestExtension.from_uri("asdf://dkist.nso.edu/manifests/dkist-1.2.0", converters=dkist_converters),
         ManifestExtension.from_uri("asdf://dkist.nso.edu/manifests/dkist-1.1.0", converters=dkist_converters),
         ManifestExtension.from_uri("asdf://dkist.nso.edu/manifests/dkist-1.0.0", converters=dkist_converters),
+        ManifestExtension.from_uri("asdf://dkist.nso.edu/manifests/dkist-wcs-1.7.0", converters=wcs_converters),
         ManifestExtension.from_uri("asdf://dkist.nso.edu/manifests/dkist-wcs-1.6.0", converters=wcs_converters),
         ManifestExtension.from_uri("asdf://dkist.nso.edu/manifests/dkist-wcs-1.5.0", converters=wcs_converters),
         ManifestExtension.from_uri("asdf://dkist.nso.edu/manifests/dkist-wcs-1.4.0", converters=wcs_converters),
