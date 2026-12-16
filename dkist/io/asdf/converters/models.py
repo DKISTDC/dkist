@@ -222,22 +222,22 @@ class WavelengthFromGrismEquationConverter(TransformConverterBase):
         return WavelengthFromGrismEquation(**params)
 
 
-class PixelFromGrismWavelengthConverter(TransformConverterBase):
+class WavelengthFromRefractedAngleSineConverter(TransformConverterBase):
     """
-    ASDF serialization support for PixelFromGrismWavelength.
+    ASDF serialization support for WavelengthFromRefractedAngleSine.
     """
 
     tags = [
-        "asdf://dkist.nso.edu/tags/pixel_from_grism_wavelength-*",
+        "asdf://dkist.nso.edu/tags/wavelength_from_refracted_angle_sine-*",
     ]
 
-    types = ["dkist.wcs.models.PixelFromGrismWavelength"]
+    types = ["dkist.wcs.models.WavelengthFromRefractedAngleSine"]
 
     def to_yaml_tree_transform(self, model, tag, ctx):
         return {name: parameter_to_value(getattr(model, name)) for name in model.param_names}
 
     def from_yaml_tree_transform(self, node, tag, ctx):
-        from dkist.wcs.models import PixelFromGrismWavelength
+        from dkist.wcs.models import WavelengthFromRefractedAngleSine
 
-        params = {name: node[name] for name in PixelFromGrismWavelength.param_names}
-        return PixelFromGrismWavelength(**params)
+        params = {name: node[name] for name in WavelengthFromRefractedAngleSine.param_names}
+        return WavelengthFromRefractedAngleSine(**params)

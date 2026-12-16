@@ -13,13 +13,13 @@ from dkist.io.asdf.converters import (
     DatasetExtraConverter,
     FileManagerConverter,
     InversionConverter,
-    PixelFromGrismWavelengthConverter,
     ProfilesConverter,
     RavelConverter,
     RefractedAngleSineConverter,
     TiledDatasetConverter,
     VaryingCelestialConverter,
     WavelengthFromGrismEquationConverter,
+    WavelengthFromRefractedAngleSineConverter,
 )
 
 
@@ -51,7 +51,7 @@ def get_extensions():
     dkist_converters = [FileManagerConverter(), DatasetConverter(), TiledDatasetConverter(), InversionConverter(), ProfilesConverter(), DatasetExtraConverter()]
     wcs_converters = [VaryingCelestialConverter(), CoupledCompoundConverter(), RavelConverter(), AsymmetricMappingConverter(),
                       RefractedAngleSineConverter(), WavelengthFromGrismEquationConverter(),
-                      PixelFromGrismWavelengthConverter()]
+                      WavelengthFromRefractedAngleSineConverter()]
     return [
         ManifestExtension.from_uri("asdf://dkist.nso.edu/manifests/dkist-1.8.0", converters=dkist_converters),
         ManifestExtension.from_uri("asdf://dkist.nso.edu/manifests/dkist-1.7.0", converters=dkist_converters),

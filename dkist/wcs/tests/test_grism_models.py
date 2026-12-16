@@ -11,9 +11,11 @@ import astropy.units as u
 from astropy.wcs import WCS
 
 from dkist.wcs.models import (
-    PixelFromGrismWavelength,
+    PixelFromRefractedAngleSine,
+    RefractedAngleSineFromWavelength,
     RefractedAngleSineModel,
     WavelengthFromGrismEquation,
+    WavelengthFromRefractedAngleSine,
     build_grating_spectral_transform,
 )
 
@@ -485,71 +487,143 @@ GRISM_PARAMETER_SETS = [
 
 
 @pytest.mark.parametrize("params", GRISM_PARAMETER_SETS)
-def test_pixel_from_grism_wavelength_inverts_transform(params):
+def test_grating_spectral_transform_inverse_recovers_pixels(params):
     """
     Given: a grating spectral transform built from Quantity parameters
-    When: pixels are mapped to wavelength and back through PixelFromGrismWavelength
+    When: pixels are mapped to wavelength and back through the transform's inverse
     Then: the original pixels are recovered, in u.pix
     """
     transform = build_grating_spectral_transform(**params)
-    inverse = PixelFromGrismWavelength(**params)
     pixels = np.array([0.0, 100.0, 217.0, 300.0, 511.0, 999.0]) * u.pix
 
-    recovered = inverse(transform(pixels))
+    recovered = transform.inverse(transform(pixels))
 
     assert recovered.unit == u.pix
     assert u.allclose(recovered, pixels, atol=1e-8 * u.pix)
 
 
-def test_pixel_from_grism_wavelength_reference_wavelength_maps_to_reference_pixel():
+def test_grating_spectral_transform_inverse_reference_wavelength_maps_to_reference_pixel():
     """
-    Given: a PixelFromGrismWavelength model
-    When: it is evaluated at the reference wavelength
+    Given: a grating spectral transform
+    When: its inverse is evaluated at the reference wavelength
     Then: it returns the reference pixel
     """
-    inverse = PixelFromGrismWavelength(**ALL_GRISM_TERMS)
+    transform = build_grating_spectral_transform(**ALL_GRISM_TERMS)
 
-    result = inverse(ALL_GRISM_TERMS["reference_wavelength"])
+    result = transform.inverse(ALL_GRISM_TERMS["reference_wavelength"])
 
     assert u.allclose(result, ALL_GRISM_TERMS["reference_pixel"])
 
 
-def test_pixel_from_grism_wavelength_bare_numbers():
+def test_grating_spectral_transform_inverse_unphysical_wavelength_is_nan():
     """
-    Given: a PixelFromGrismWavelength model built from plain numbers (lengths in m, angles in rad)
-    When: it is evaluated at plain-number wavelengths
+    Given: a grating spectral transform
+    When: its inverse is evaluated at a wavelength with no physical refracted ray
+    Then: it returns NaN rather than raising or warning
+    """
+    transform = build_grating_spectral_transform(**ALL_GRISM_TERMS)
+
+    result = transform.inverse([854.17, 5000.0] * u.nm)
+
+    assert np.isfinite(result[0])
+    assert np.isnan(result[1])
+
+
+# A 2e6 /m first-order grating at 30 deg incidence refracts the 500 nm
+# reference wavelength at 30 deg, and refracts at 45 deg the wavelength with
+# G * lambda = sin(30 deg) + sin(45 deg). This dispersion puts that 15 deg
+# change in refracted angle exactly one pixel from the reference pixel, 10.
+# Plain numbers: lengths in m, angles in radians.
+BARE_GROOVE_DENSITY = 2e6
+BARE_GRATING = {
+    "reference_wavelength": 5e-7,
+    "groove_density": BARE_GROOVE_DENSITY,
+    "spectral_order": 1,
+    "incident_angle": np.pi / 6,
+}
+BARE_DETECTOR = {
+    "reference_pixel": 10,
+    "dispersion": np.tan(np.pi / 12) * np.cos(np.pi / 6) / BARE_GROOVE_DENSITY,
+}
+BARE_WAVELENGTHS = np.array([5e-7, (0.5 + np.sqrt(2) / 2) / BARE_GROOVE_DENSITY])
+BARE_SINES = np.array([0.5, np.sqrt(2) / 2])
+
+
+def test_pixel_from_refracted_angle_sine_bare_numbers():
+    """
+    Given: a PixelFromRefractedAngleSine model built from plain numbers
+    When: it is evaluated at the sines of 30 and 45 deg
     Then: it returns plain-number pixels at the hand-derived positions
     """
-    # A 2e6 /m first-order grating at 30 deg incidence refracts the 500 nm
-    # reference wavelength at 30 deg, and refracts at 45 deg the wavelength
-    # with G * lambda = sin(30 deg) + sin(45 deg). This dispersion puts that
-    # 15 deg change in refracted angle exactly one pixel from the reference.
-    groove_density = 2e6
-    params = {
-        "reference_pixel": 10,
-        "reference_wavelength": 5e-7,
-        "dispersion": np.tan(np.pi / 12) * np.cos(np.pi / 6) / groove_density,
-        "groove_density": groove_density,
-        "spectral_order": 1,
-        "incident_angle": np.pi / 6,
-    }
-    wavelengths = np.array([5e-7, (0.5 + np.sqrt(2) / 2) / groove_density])
-
-    pixels = PixelFromGrismWavelength(**params)(wavelengths)
+    pixels = PixelFromRefractedAngleSine(**BARE_GRATING, **BARE_DETECTOR)(BARE_SINES)
 
     assert not isinstance(pixels, u.Quantity)
     assert_allclose(pixels, [10.0, 11.0])
 
 
-def test_pixel_from_grism_wavelength_unphysical_wavelength_is_nan():
+def test_refracted_angle_sine_from_wavelength_bare_numbers():
     """
-    Given: a PixelFromGrismWavelength model
-    When: it is evaluated at a wavelength with no physical refracted ray
+    Given: a RefractedAngleSineFromWavelength model built from plain numbers
+    When: it is evaluated at the reference wavelength and the 45 deg wavelength
+    Then: it returns the hand-derived sines of 30 and 45 deg
+    """
+    sines = RefractedAngleSineFromWavelength(**BARE_GRATING)(BARE_WAVELENGTHS)
+
+    assert_allclose(sines, BARE_SINES)
+
+
+def test_pixel_from_refracted_angle_sine_unphysical_sine_is_nan():
+    """
+    Given: a PixelFromRefractedAngleSine model
+    When: it is evaluated at a sine outside [-1, 1]
     Then: it returns NaN rather than raising or warning
     """
-    inverse = PixelFromGrismWavelength(**ALL_GRISM_TERMS)
+    pixels = PixelFromRefractedAngleSine(**BARE_GRATING, **BARE_DETECTOR)([0.5, 1.5])
 
-    result = inverse([854.17, 5000.0] * u.nm)
+    assert_allclose(pixels[0], 10.0)
+    assert np.isnan(pixels[1])
 
-    assert np.isfinite(result[0])
-    assert np.isnan(result[1])
+
+@pytest.mark.parametrize(
+    ("model_class", "parameters"),
+    [
+        pytest.param(RefractedAngleSineModel, ALL_GRISM_TERMS, id="RefractedAngleSineModel"),
+        pytest.param(PixelFromRefractedAngleSine, ALL_GRISM_TERMS, id="PixelFromRefractedAngleSine"),
+        pytest.param(
+            WavelengthFromRefractedAngleSine,
+            {name: ALL_GRISM_TERMS[name] for name in WavelengthFromRefractedAngleSine.param_names},
+            id="WavelengthFromRefractedAngleSine",
+        ),
+        pytest.param(
+            RefractedAngleSineFromWavelength,
+            {name: ALL_GRISM_TERMS[name] for name in RefractedAngleSineFromWavelength.param_names},
+            id="RefractedAngleSineFromWavelength",
+        ),
+    ],
+)
+def test_grism_model_inverse_of_inverse_is_original(model_class, parameters):
+    """
+    Given: a one-input grism model
+    When: its inverse is inverted again
+    Then: the result is the same class with the same parameters and units
+    """
+    model = model_class(**parameters)
+
+    double_inverse = model.inverse.inverse
+
+    assert type(double_inverse) is model_class
+    for name in model.param_names:
+        assert getattr(double_inverse, name).unit == getattr(model, name).unit
+        assert_allclose(getattr(double_inverse, name).value, getattr(model, name).value)
+
+
+def test_grism_model_input_and_output_names():
+    """
+    Given: the grating spectral transform and its inverse
+    When: their input and output names are read
+    Then: they are pixel -> wavelength and wavelength -> pixel
+    """
+    transform = build_grating_spectral_transform(**ALL_GRISM_TERMS)
+
+    assert (transform.inputs, transform.outputs) == (("pixel",), ("wavelength",))
+    assert (transform.inverse.inputs, transform.inverse.outputs) == (("wavelength",), ("pixel",))

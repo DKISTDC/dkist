@@ -25,14 +25,16 @@ __all__ = [
     "InverseVaryingCelestialTransform",
     "InverseVaryingCelestialTransform2D",
     "InverseVaryingCelestialTransform3D",
-    "PixelFromGrismWavelength",
+    "PixelFromRefractedAngleSine",
     "Ravel",
+    "RefractedAngleSineFromWavelength",
     "RefractedAngleSineModel",
     "Unravel",
     "VaryingCelestialTransform",
     "VaryingCelestialTransform2D",
     "VaryingCelestialTransform3D",
     "WavelengthFromGrismEquation",
+    "WavelengthFromRefractedAngleSine",
     "build_grating_spectral_transform",
     "generate_celestial_transform",
     "varying_celestial_transform_from_tables",
@@ -135,7 +137,7 @@ def _grism_parameter_per_wavelength(
     which relates a wavelength offset from the reference wavelength to the
     refracted angle (Greisen et al. 2006, Eqs. 82 and 83). Shared by
     `RefractedAngleSineModel` (pixel to refracted angle) and
-    `PixelFromGrismWavelength` (refracted angle to pixel).
+    `PixelFromRefractedAngleSine` (refracted angle to pixel).
     """
     reference_refracted_angle = _reference_refracted_angle(
         groove_density,
@@ -183,11 +185,12 @@ class _GrismEquationBase(Model):
     """
     Internal base class for FITS ``-GRA``/``-GRI`` grating-coordinate models.
 
-    This centralizes the grating/grism parameters shared by
-    `RefractedAngleSineModel`, `WavelengthFromGrismEquation` and
-    `PixelFromGrismWavelength` so the parameter definitions stay consistent
-    between the models.
+    This centralizes the grating/grism parameters shared by every grism model
+    so the parameter definitions stay consistent between them.
     """
+
+    _separable = False
+    linear = False
 
     groove_density = Parameter(default=1, description="Grating ruling density.")
     spectral_order = Parameter(default=1, description="Spectral order.")
@@ -199,20 +202,25 @@ class _GrismEquationBase(Model):
     )
     out_of_plane_angle = Parameter(default=0, description="Out-of-plane grating angle.")
 
+    def _parameter_values(self) -> dict:
+        """Return this model's parameters as keyword arguments, keeping their units."""
+        return {
+            name: getattr(self, name).quantity
+            if getattr(self, name).unit is not None
+            else getattr(self, name).value
+            for name in self.param_names
+        }
+
 
 class _GrismPixelModelBase(_GrismEquationBase):
     """
     Internal base class for the grism models with a pixel-coordinate input or output.
 
-    `RefractedAngleSineModel` and `PixelFromGrismWavelength` take the same
-    parameters: the grating/grism parameters from `_GrismEquationBase`, plus
-    the detector geometry defined here (reference pixel, dispersion and the
-    incident and camera angles). Subclasses name their single input and
-    output with ``_input_names`` and ``_output_names``.
+    `RefractedAngleSineModel` and its inverse, `PixelFromRefractedAngleSine`,
+    take the same parameters: the grating/grism parameters from
+    `_GrismEquationBase`, plus the detector geometry defined here (reference
+    pixel, dispersion and the incident and camera angles).
     """
-
-    _separable = False
-    linear = False
 
     n_inputs = 1
     n_outputs = 1
@@ -249,8 +257,45 @@ class _GrismPixelModelBase(_GrismEquationBase):
             camera_angle=camera_angle,
             **kwargs,
         )
-        self.inputs = self._input_names
-        self.outputs = self._output_names
+
+
+class _GrismWavelengthModelBase(_GrismEquationBase):
+    """
+    Internal base class for the one-input grism wavelength models.
+
+    `WavelengthFromRefractedAngleSine` and its inverse,
+    `RefractedAngleSineFromWavelength`, take the grating/grism parameters from
+    `_GrismEquationBase` plus the incident angle, which the FITS ``-GRA``/``-GRI``
+    formalism fixes for the whole spectral axis.
+    """
+
+    n_inputs = 1
+    n_outputs = 1
+
+    incident_angle = Parameter(default=0, description="Incident grating angle.")
+
+    def __init__(
+        self,
+        groove_density: float | u.Quantity[1 / u.m],
+        spectral_order: float | u.Quantity[u.one],
+        incident_angle: float | u.Quantity[u.deg],
+        reference_wavelength: float | u.Quantity[u.nm] = 0,
+        refractive_index: float | u.Quantity[u.one] = 1,
+        refractive_index_derivative: float | u.Quantity[1 / u.m] = 0,
+        out_of_plane_angle: float | u.Quantity[u.deg] = 0,
+        **kwargs,
+    ) -> None:
+        super().__init__(
+            groove_density=groove_density,
+            spectral_order=spectral_order,
+            incident_angle=incident_angle,
+            reference_wavelength=reference_wavelength,
+            refractive_index=refractive_index,
+            refractive_index_derivative=refractive_index_derivative,
+            out_of_plane_angle=out_of_plane_angle,
+            **kwargs,
+        )
+
 
 
 class RefractedAngleSineModel(_GrismPixelModelBase):
@@ -260,7 +305,8 @@ class RefractedAngleSineModel(_GrismPixelModelBase):
     Given a pixel coordinate, converts it to a wavelength offset from the
     reference pixel, computes the corresponding refracted angle via the grating
     geometry, and returns its sine, suitable for feeding directly into
-    `~dkist.wcs.models.WavelengthFromGrismEquation`.
+    `~dkist.wcs.models.WavelengthFromRefractedAngleSine`. Its ``inverse`` is a
+    `~dkist.wcs.models.PixelFromRefractedAngleSine` with the same parameters.
 
     In terms of the FITS grism formalism of Greisen et al. (2006), this model
     computes
@@ -314,8 +360,8 @@ class RefractedAngleSineModel(_GrismPixelModelBase):
         Camera angle, in radians if a plain number. Defaults to ``0``.
     """
 
-    _input_names = ("pixel",)
-    _output_names = ("alpha_out",)
+    inputs = ("pixel",)
+    outputs = ("alpha_out",)
 
     @staticmethod
     def _wavelength_offset(pixel, reference_pixel, dispersion):
@@ -372,138 +418,30 @@ class RefractedAngleSineModel(_GrismPixelModelBase):
         )
         return np.sin(output_angle)
 
-
-class WavelengthFromGrismEquation(_GrismEquationBase):
-    r"""
-    Solve the FITS grism wavelength equation for the wavelength.
-
-    This model extends the classic grating equation
-    (`gwcs.spectroscopy.WavelengthFromGratingEquation`) with the
-    refractive-index and out-of-plane-angle corrections needed for the FITS
-    ``-GRA``/``-GRI`` spectral-coordinate formalism. Following Greisen et al.
-    (2006), Eq. 70, it computes
-
-    .. math::
-
-        \lambda = \frac{(n_r - n'_r \lambda_r)\sin\alpha + \sin\beta}
-                       {G m / \cos\epsilon - n'_r \sin\alpha},
-
-    where :math:`\sin\alpha` and :math:`\sin\beta` are the model inputs
-    ``alpha_in`` and ``alpha_out``, :math:`G` is ``groove_density``, :math:`m`
-    is ``spectral_order``, :math:`\lambda_r` is ``reference_wavelength``,
-    :math:`n_r` is ``refractive_index``, :math:`n'_r` is
-    ``refractive_index_derivative`` and :math:`\epsilon` is
-    ``out_of_plane_angle``. With the default grism terms this reduces to the
-    classic grating equation :math:`\lambda = (\sin\alpha + \sin\beta) / (G m)`.
-
-    Parameters may be given as plain numbers or as `~astropy.units.Quantity`
-    objects, but not a mixture of the two. Plain numbers must use one consistent
-    length unit for every length-dependent parameter, and radians for angles.
-
-    Parameters
-    ----------
-    groove_density : float or `~astropy.units.Quantity`
-        Grating ruling density, in units of 1/length.
-    spectral_order : int or `~astropy.units.Quantity`
-        Spectral order. Dimensionless.
-    reference_wavelength : float or `~astropy.units.Quantity`, optional
-        Wavelength at the reference pixel, in units of length. Defaults to ``0``.
-    refractive_index : float or `~astropy.units.Quantity`, optional
-        Refractive index at the reference wavelength. Dimensionless.
-        Defaults to ``1``.
-    refractive_index_derivative : float or `~astropy.units.Quantity`, optional
-        Derivative of refractive index with respect to wavelength, in units of
-        1/length. Defaults to ``0``.
-    out_of_plane_angle : float or `~astropy.units.Quantity`, optional
-        Out-of-plane grating angle, in radians if a plain number. Defaults to ``0``.
-    """
-
-    _separable = False
-    linear = False
-
-    n_inputs = 2
-    n_outputs = 1
-
-    def __init__(
-        self,
-        groove_density: float | u.Quantity[1 / u.m],
-        spectral_order: float | u.Quantity[u.one],
-        reference_wavelength: float | u.Quantity[u.nm] = 0,
-        refractive_index: float | u.Quantity[u.one] = 1,
-        refractive_index_derivative: float | u.Quantity[1 / u.m] = 0,
-        out_of_plane_angle: float | u.Quantity[u.deg] = 0,
-        **kwargs,
-    ) -> None:
-        super().__init__(
-            groove_density=groove_density,
-            spectral_order=spectral_order,
-            reference_wavelength=reference_wavelength,
-            refractive_index=refractive_index,
-            refractive_index_derivative=refractive_index_derivative,
-            out_of_plane_angle=out_of_plane_angle,
-            **kwargs,
-        )
-        self.inputs = ("alpha_in", "alpha_out")
-        self.outputs = ("wavelength",)
-
-    @staticmethod
-    def evaluate(
-        alpha_in,
-        alpha_out,
-        groove_density,
-        spectral_order,
-        reference_wavelength,
-        refractive_index,
-        refractive_index_derivative,
-        out_of_plane_angle,
-    ):
-        adjusted_incident_angle_sine, dispersion_denominator = _adjusted_grating_terms(
-            alpha_in,
-            groove_density,
-            spectral_order,
-            reference_wavelength,
-            refractive_index,
-            refractive_index_derivative,
-            out_of_plane_angle,
-        )
-        _validate_dispersion_denominator(dispersion_denominator)
-        return (adjusted_incident_angle_sine + alpha_out) / dispersion_denominator
-
     @property
-    def return_units(self):
-        if self.groove_density.unit is None:
-            return None
-        return {"wavelength": u.Unit(1 / self.groove_density.unit)}
+    def inverse(self):
+        return PixelFromRefractedAngleSine(**self._parameter_values())
 
 
-class PixelFromGrismWavelength(_GrismPixelModelBase):
+class PixelFromRefractedAngleSine(_GrismPixelModelBase):
     r"""
-    Compute the pixel coordinate of a wavelength on a FITS ``-GRA``/``-GRI`` axis.
+    Compute the pixel coordinate from the sine of the refracted angle for FITS ``-GRA``/``-GRI`` spectra.
 
-    This is the analytic inverse of the transform returned by
-    `~dkist.wcs.models.build_grating_spectral_transform`, and takes the same
-    parameters as `~dkist.wcs.models.RefractedAngleSineModel`. It first solves
-    the grism wavelength equation (Greisen et al. 2006, Eq. 70) for the sine of
-    the refracted angle,
-
-    .. math::
-
-        \sin\beta = \lambda \left(\frac{G m}{\cos\epsilon} - n'_r \sin\alpha\right)
-                    - (n_r - n'_r \lambda_r)\sin\alpha,
-
-    and then inverts the refracted-angle relation used by
-    `~dkist.wcs.models.RefractedAngleSineModel` to recover the pixel,
+    This is the analytic inverse of `~dkist.wcs.models.RefractedAngleSineModel`
+    and takes the same parameters. It inverts the refracted-angle relation to
+    recover the pixel,
 
     .. math::
 
         p = p_r + \frac{\tan(\beta - \beta_r - \theta) + \tan\theta}
                        {\delta \, d\Gamma/d\lambda},
 
-    where :math:`p_r` is ``reference_pixel``, :math:`\delta` is ``dispersion``,
-    :math:`\theta` is ``camera_angle``, :math:`\beta_r` is the refracted angle
-    at the reference wavelength and :math:`d\Gamma/d\lambda` is the grism
-    parameter per unit wavelength, both computed exactly as in
-    `~dkist.wcs.models.RefractedAngleSineModel`. Wavelengths for which
+    where :math:`\sin\beta` is the model input ``alpha_out``, :math:`p_r` is
+    ``reference_pixel``, :math:`\delta` is ``dispersion``, :math:`\theta` is
+    ``camera_angle``, :math:`\beta_r` is the refracted angle at the reference
+    wavelength and :math:`d\Gamma/d\lambda` is the grism parameter per unit
+    wavelength, both computed exactly as in
+    `~dkist.wcs.models.RefractedAngleSineModel`. Inputs with
     :math:`|\sin\beta| > 1` have no physical refracted ray and return NaN.
 
     Parameters may be given as plain numbers or as `~astropy.units.Quantity`
@@ -544,12 +482,12 @@ class PixelFromGrismWavelength(_GrismPixelModelBase):
         Camera angle, in radians if a plain number. Defaults to ``0``.
     """
 
-    _input_names = ("wavelength",)
-    _output_names = ("pixel",)
+    inputs = ("alpha_out",)
+    outputs = ("pixel",)
 
     @staticmethod
     def evaluate(
-        wavelength,
+        alpha_out,
         groove_density,
         spectral_order,
         reference_wavelength,
@@ -561,18 +499,6 @@ class PixelFromGrismWavelength(_GrismPixelModelBase):
         incident_angle,
         camera_angle,
     ):
-        incident_angle_sine = np.sin(incident_angle)
-        adjusted_incident_angle_sine, dispersion_denominator = _adjusted_grating_terms(
-            incident_angle_sine,
-            groove_density,
-            spectral_order,
-            reference_wavelength,
-            refractive_index,
-            refractive_index_derivative,
-            out_of_plane_angle,
-        )
-        refracted_angle_sine = wavelength * dispersion_denominator - adjusted_incident_angle_sine
-
         (
             reference_refracted_angle,
             grism_parameter_per_wavelength,
@@ -586,9 +512,9 @@ class PixelFromGrismWavelength(_GrismPixelModelBase):
             out_of_plane_angle,
             camera_angle,
         )
-        # Wavelengths with no physical refracted ray (|sin(beta)| > 1) map to NaN.
-        physical = np.abs(refracted_angle_sine) <= 1
-        refracted_angle = np.arcsin(np.where(physical, refracted_angle_sine, np.nan))
+        # Sines with no physical refracted ray (|sin(beta)| > 1) map to NaN.
+        physical = np.abs(alpha_out) <= 1
+        refracted_angle = np.arcsin(np.where(physical, alpha_out, np.nan))
         wavelength_offset = (
             np.tan(refracted_angle - reference_refracted_angle - camera_angle)
             + np.tan(camera_angle)
@@ -604,6 +530,281 @@ class PixelFromGrismWavelength(_GrismPixelModelBase):
         if self.dispersion.unit is None:
             return None
         return {"pixel": u.pix}
+
+    @property
+    def inverse(self):
+        return RefractedAngleSineModel(**self._parameter_values())
+
+
+class WavelengthFromGrismEquation(_GrismEquationBase):
+    r"""
+    Solve the FITS grism wavelength equation for the wavelength.
+
+    This model extends the classic grating equation
+    (`gwcs.spectroscopy.WavelengthFromGratingEquation`) with the
+    refractive-index and out-of-plane-angle corrections needed for the FITS
+    ``-GRA``/``-GRI`` spectral-coordinate formalism. Following Greisen et al.
+    (2006), Eq. 70, it computes
+
+    .. math::
+
+        \lambda = \frac{(n_r - n'_r \lambda_r)\sin\alpha + \sin\beta}
+                       {G m / \cos\epsilon - n'_r \sin\alpha},
+
+    where :math:`\sin\alpha` and :math:`\sin\beta` are the model inputs
+    ``alpha_in`` and ``alpha_out``, :math:`G` is ``groove_density``, :math:`m`
+    is ``spectral_order``, :math:`\lambda_r` is ``reference_wavelength``,
+    :math:`n_r` is ``refractive_index``, :math:`n'_r` is
+    ``refractive_index_derivative`` and :math:`\epsilon` is
+    ``out_of_plane_angle``. With the default grism terms this reduces to the
+    classic grating equation :math:`\lambda = (\sin\alpha + \sin\beta) / (G m)`.
+
+    `~dkist.wcs.models.build_grating_spectral_transform` uses
+    `~dkist.wcs.models.WavelengthFromRefractedAngleSine` instead, which fixes
+    the incident angle as a parameter so that the transform has an analytic
+    inverse. This two-input model is kept so that existing files that use it
+    can still be read.
+
+    Parameters may be given as plain numbers or as `~astropy.units.Quantity`
+    objects, but not a mixture of the two. Plain numbers must use one consistent
+    length unit for every length-dependent parameter, and radians for angles.
+
+    Parameters
+    ----------
+    groove_density : float or `~astropy.units.Quantity`
+        Grating ruling density, in units of 1/length.
+    spectral_order : int or `~astropy.units.Quantity`
+        Spectral order. Dimensionless.
+    reference_wavelength : float or `~astropy.units.Quantity`, optional
+        Wavelength at the reference pixel, in units of length. Defaults to ``0``.
+    refractive_index : float or `~astropy.units.Quantity`, optional
+        Refractive index at the reference wavelength. Dimensionless.
+        Defaults to ``1``.
+    refractive_index_derivative : float or `~astropy.units.Quantity`, optional
+        Derivative of refractive index with respect to wavelength, in units of
+        1/length. Defaults to ``0``.
+    out_of_plane_angle : float or `~astropy.units.Quantity`, optional
+        Out-of-plane grating angle, in radians if a plain number. Defaults to ``0``.
+    """
+
+    n_inputs = 2
+    n_outputs = 1
+
+    inputs = ("alpha_in", "alpha_out")
+    outputs = ("wavelength",)
+
+    def __init__(
+        self,
+        groove_density: float | u.Quantity[1 / u.m],
+        spectral_order: float | u.Quantity[u.one],
+        reference_wavelength: float | u.Quantity[u.nm] = 0,
+        refractive_index: float | u.Quantity[u.one] = 1,
+        refractive_index_derivative: float | u.Quantity[1 / u.m] = 0,
+        out_of_plane_angle: float | u.Quantity[u.deg] = 0,
+        **kwargs,
+    ) -> None:
+        super().__init__(
+            groove_density=groove_density,
+            spectral_order=spectral_order,
+            reference_wavelength=reference_wavelength,
+            refractive_index=refractive_index,
+            refractive_index_derivative=refractive_index_derivative,
+            out_of_plane_angle=out_of_plane_angle,
+            **kwargs,
+        )
+
+    @staticmethod
+    def evaluate(
+        alpha_in,
+        alpha_out,
+        groove_density,
+        spectral_order,
+        reference_wavelength,
+        refractive_index,
+        refractive_index_derivative,
+        out_of_plane_angle,
+    ):
+        adjusted_incident_angle_sine, dispersion_denominator = _adjusted_grating_terms(
+            alpha_in,
+            groove_density,
+            spectral_order,
+            reference_wavelength,
+            refractive_index,
+            refractive_index_derivative,
+            out_of_plane_angle,
+        )
+        _validate_dispersion_denominator(dispersion_denominator)
+        return (adjusted_incident_angle_sine + alpha_out) / dispersion_denominator
+
+    @property
+    def return_units(self):
+        if self.groove_density.unit is None:
+            return None
+        return {"wavelength": u.Unit(1 / self.groove_density.unit)}
+
+
+class WavelengthFromRefractedAngleSine(_GrismWavelengthModelBase):
+    r"""
+    Compute the wavelength from the sine of the refracted angle for FITS ``-GRA``/``-GRI`` spectra.
+
+    This solves the same grism wavelength equation as
+    `~dkist.wcs.models.WavelengthFromGrismEquation` (Greisen et al. 2006,
+    Eq. 70),
+
+    .. math::
+
+        \lambda = \frac{(n_r - n'_r \lambda_r)\sin\alpha + \sin\beta}
+                       {G m / \cos\epsilon - n'_r \sin\alpha},
+
+    but takes the incident angle :math:`\alpha` as the parameter
+    ``incident_angle`` rather than as an input, as the FITS ``-GRA``/``-GRI``
+    formalism fixes it for the whole spectral axis. Its only input,
+    ``alpha_out``, is :math:`\sin\beta`, as returned by
+    `~dkist.wcs.models.RefractedAngleSineModel`. With one input and one output
+    it has an analytic ``inverse``,
+    `~dkist.wcs.models.RefractedAngleSineFromWavelength`.
+
+    :math:`G` is ``groove_density``, :math:`m` is ``spectral_order``,
+    :math:`\lambda_r` is ``reference_wavelength``, :math:`n_r` is
+    ``refractive_index``, :math:`n'_r` is ``refractive_index_derivative`` and
+    :math:`\epsilon` is ``out_of_plane_angle``.
+
+    Parameters may be given as plain numbers or as `~astropy.units.Quantity`
+    objects, but not a mixture of the two. Plain numbers must use one consistent
+    length unit for every length-dependent parameter, and radians for angles.
+
+    Parameters
+    ----------
+    groove_density : float or `~astropy.units.Quantity`
+        Grating ruling density, in units of 1/length.
+    spectral_order : int or `~astropy.units.Quantity`
+        Spectral order. Dimensionless.
+    incident_angle : float or `~astropy.units.Quantity`
+        Incident grating angle, in radians if a plain number.
+    reference_wavelength : float or `~astropy.units.Quantity`, optional
+        Wavelength at the reference pixel, in units of length. Defaults to ``0``.
+    refractive_index : float or `~astropy.units.Quantity`, optional
+        Refractive index at the reference wavelength. Dimensionless.
+        Defaults to ``1``.
+    refractive_index_derivative : float or `~astropy.units.Quantity`, optional
+        Derivative of refractive index with respect to wavelength, in units of
+        1/length. Defaults to ``0``.
+    out_of_plane_angle : float or `~astropy.units.Quantity`, optional
+        Out-of-plane grating angle, in radians if a plain number. Defaults to ``0``.
+    """
+
+    inputs = ("alpha_out",)
+    outputs = ("wavelength",)
+
+    @staticmethod
+    def evaluate(
+        alpha_out,
+        groove_density,
+        spectral_order,
+        reference_wavelength,
+        refractive_index,
+        refractive_index_derivative,
+        out_of_plane_angle,
+        incident_angle,
+    ):
+        adjusted_incident_angle_sine, dispersion_denominator = _adjusted_grating_terms(
+            np.sin(incident_angle),
+            groove_density,
+            spectral_order,
+            reference_wavelength,
+            refractive_index,
+            refractive_index_derivative,
+            out_of_plane_angle,
+        )
+        _validate_dispersion_denominator(dispersion_denominator)
+        return (adjusted_incident_angle_sine + alpha_out) / dispersion_denominator
+
+    @property
+    def return_units(self):
+        if self.groove_density.unit is None:
+            return None
+        return {"wavelength": u.Unit(1 / self.groove_density.unit)}
+
+    @property
+    def inverse(self):
+        return RefractedAngleSineFromWavelength(**self._parameter_values())
+
+
+class RefractedAngleSineFromWavelength(_GrismWavelengthModelBase):
+    r"""
+    Compute the sine of the refracted angle from the wavelength for FITS ``-GRA``/``-GRI`` spectra.
+
+    This is the analytic inverse of
+    `~dkist.wcs.models.WavelengthFromRefractedAngleSine` and takes the same
+    parameters. It solves the grism wavelength equation (Greisen et al. 2006,
+    Eq. 70) for the sine of the refracted angle,
+
+    .. math::
+
+        \sin\beta = \lambda \left(\frac{G m}{\cos\epsilon} - n'_r \sin\alpha\right)
+                    - (n_r - n'_r \lambda_r)\sin\alpha,
+
+    where :math:`\lambda` is the model input ``wavelength``, :math:`\alpha` is
+    ``incident_angle``, :math:`G` is ``groove_density``, :math:`m` is
+    ``spectral_order``, :math:`\lambda_r` is ``reference_wavelength``,
+    :math:`n_r` is ``refractive_index``, :math:`n'_r` is
+    ``refractive_index_derivative`` and :math:`\epsilon` is
+    ``out_of_plane_angle``. Wavelengths with no physical refracted ray give
+    :math:`|\sin\beta| > 1`, which `~dkist.wcs.models.PixelFromRefractedAngleSine`
+    maps to NaN.
+
+    Parameters may be given as plain numbers or as `~astropy.units.Quantity`
+    objects, but not a mixture of the two. Plain numbers must use one consistent
+    length unit for every length-dependent parameter, and radians for angles.
+
+    Parameters
+    ----------
+    groove_density : float or `~astropy.units.Quantity`
+        Grating ruling density, in units of 1/length.
+    spectral_order : int or `~astropy.units.Quantity`
+        Spectral order. Dimensionless.
+    incident_angle : float or `~astropy.units.Quantity`
+        Incident grating angle, in radians if a plain number.
+    reference_wavelength : float or `~astropy.units.Quantity`, optional
+        Wavelength at the reference pixel, in units of length. Defaults to ``0``.
+    refractive_index : float or `~astropy.units.Quantity`, optional
+        Refractive index at the reference wavelength. Dimensionless.
+        Defaults to ``1``.
+    refractive_index_derivative : float or `~astropy.units.Quantity`, optional
+        Derivative of refractive index with respect to wavelength, in units of
+        1/length. Defaults to ``0``.
+    out_of_plane_angle : float or `~astropy.units.Quantity`, optional
+        Out-of-plane grating angle, in radians if a plain number. Defaults to ``0``.
+    """
+
+    inputs = ("wavelength",)
+    outputs = ("alpha_out",)
+
+    @staticmethod
+    def evaluate(
+        wavelength,
+        groove_density,
+        spectral_order,
+        reference_wavelength,
+        refractive_index,
+        refractive_index_derivative,
+        out_of_plane_angle,
+        incident_angle,
+    ):
+        adjusted_incident_angle_sine, dispersion_denominator = _adjusted_grating_terms(
+            np.sin(incident_angle),
+            groove_density,
+            spectral_order,
+            reference_wavelength,
+            refractive_index,
+            refractive_index_derivative,
+            out_of_plane_angle,
+        )
+        return wavelength * dispersion_denominator - adjusted_incident_angle_sine
+
+    @property
+    def inverse(self):
+        return WavelengthFromRefractedAngleSine(**self._parameter_values())
 
 
 @u.quantity_input
@@ -622,13 +823,11 @@ def build_grating_spectral_transform(
     """
     Build a FITS grating spectral transform from header-derived parameters.
 
-    Composes a constant incident-angle sine term (`~astropy.modeling.functional_models.Const1D`),
-    a pixel-dependent refracted-angle sine model
-    (`~dkist.wcs.models.RefractedAngleSineModel`), and
-    `~dkist.wcs.models.WavelengthFromGrismEquation`, following the FITS
+    Composes a pixel-dependent refracted-angle sine model
+    (`~dkist.wcs.models.RefractedAngleSineModel`) with
+    `~dkist.wcs.models.WavelengthFromRefractedAngleSine`, following the FITS
     grating/grism spectral-coordinate formalism described by Greisen et al.
-    (2006). The input and output angles are computed from the Greisen
-    relations within the component models:
+    (2006):
     https://scixplorer.org/abs/2006A%26A...446..747G/abstract
 
     Units are checked by `~astropy.units.quantity_input`: each Quantity
@@ -662,48 +861,25 @@ def build_grating_spectral_transform(
     -------
     `~astropy.modeling.CompoundModel`
         A one-input, one-output model mapping pixel coordinate to wavelength.
-        Its ``inverse`` is a `~dkist.wcs.models.PixelFromGrismWavelength` with
-        the same parameters, so the transform can also map wavelength back to
-        pixel.
+        Both component models have analytic inverses, so the transform's
+        ``inverse`` maps wavelength back to pixel.
     """
-    model = WavelengthFromGrismEquation(
-        groove_density=groove_density,
-        spectral_order=spectral_order,
-        reference_wavelength=reference_wavelength,
-        refractive_index=refractive_index,
-        refractive_index_derivative=refractive_index_derivative,
-        out_of_plane_angle=out_of_plane_angle,
-    )
-
-    alpha_in = m.Const1D(amplitude=np.sin(incident_angle))
-
-    alpha_out = RefractedAngleSineModel(
+    grating_parameters = {
+        "groove_density": groove_density,
+        "spectral_order": spectral_order,
+        "incident_angle": incident_angle,
+        "reference_wavelength": reference_wavelength,
+        "refractive_index": refractive_index,
+        "refractive_index_derivative": refractive_index_derivative,
+        "out_of_plane_angle": out_of_plane_angle,
+    }
+    refracted_angle_sine = RefractedAngleSineModel(
         reference_pixel=reference_pixel,
-        reference_wavelength=reference_wavelength,
         dispersion=dispersion,
-        groove_density=groove_density,
-        spectral_order=spectral_order,
-        incident_angle=incident_angle,
-        refractive_index=refractive_index,
-        refractive_index_derivative=refractive_index_derivative,
-        out_of_plane_angle=out_of_plane_angle,
         camera_angle=camera_angle,
+        **grating_parameters,
     )
-
-    transform = m.Mapping((0, 0)) | (alpha_in & alpha_out) | model
-    transform.inverse = PixelFromGrismWavelength(
-        reference_pixel=reference_pixel,
-        reference_wavelength=reference_wavelength,
-        dispersion=dispersion,
-        groove_density=groove_density,
-        spectral_order=spectral_order,
-        incident_angle=incident_angle,
-        refractive_index=refractive_index,
-        refractive_index_derivative=refractive_index_derivative,
-        out_of_plane_angle=out_of_plane_angle,
-        camera_angle=camera_angle,
-    )
-    return transform
+    return refracted_angle_sine | WavelengthFromRefractedAngleSine(**grating_parameters)
 
 
 def _round_half_up(values):

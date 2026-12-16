@@ -15,7 +15,6 @@ from astropy.wcs import WCS
 
 from dkist.wcs.models import (
     AsymmetricMapping,
-    PixelFromGrismWavelength,
     Ravel,
     RefractedAngleSineModel,
     Unravel,
@@ -123,7 +122,6 @@ def test_build_grating_spectral_transform_gwcs_roundtrip():
         spectral_order=90 * u.one,
         incident_angle=65.696 * u.deg,
     )
-    assert isinstance(transform.inverse, PixelFromGrismWavelength)
 
     pixel_frame = cf.CoordinateFrame(
         naxes=1, axes_type=("SPECTRAL",), axes_order=(0,), unit=(u.pix,), name="pixel"

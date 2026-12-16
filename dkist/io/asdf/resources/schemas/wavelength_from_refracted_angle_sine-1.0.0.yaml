@@ -1,0 +1,46 @@
+%YAML 1.1
+---
+$schema: "http://stsci.edu/schemas/yaml-schema/draft-01"
+id: "asdf://dkist.nso.edu/schemas/wavelength_from_refracted_angle_sine-1.0.0"
+
+title: Wavelength from the sine of the refracted angle on a FITS -GRA/-GRI spectral axis.
+description: |
+  Computes wavelength from the sine of the refracted angle using the FITS grism
+  equation (Greisen et al. 2006, Eq. 70), with the incident angle fixed as a
+  parameter. With refractive_index = 1 and
+  refractive_index_derivative = out_of_plane_angle = 0 this reduces to the
+  classic grating equation.
+
+definitions:
+  scalar:
+    anyOf:
+      - type: number
+      - tag: "tag:stsci.edu:asdf/unit/quantity-1.*"
+
+allOf:
+  - $ref: "http://stsci.edu/schemas/asdf/transform/transform-1.4.0"
+  - properties:
+      groove_density:
+        description: Grating ruling density.
+        $ref: "#/definitions/scalar"
+      spectral_order:
+        description: Spectral order.
+        $ref: "#/definitions/scalar"
+      reference_wavelength:
+        description: Wavelength at the reference pixel.
+        $ref: "#/definitions/scalar"
+      refractive_index:
+        description: Refractive index at the reference wavelength.
+        $ref: "#/definitions/scalar"
+      refractive_index_derivative:
+        description: Derivative of the refractive index with respect to wavelength.
+        $ref: "#/definitions/scalar"
+      out_of_plane_angle:
+        description: Out-of-plane grating angle.
+        $ref: "#/definitions/scalar"
+      incident_angle:
+        description: Incident grating angle.
+        $ref: "#/definitions/scalar"
+    required: [groove_density, spectral_order, reference_wavelength, refractive_index,
+               refractive_index_derivative, out_of_plane_angle, incident_angle]
+...
