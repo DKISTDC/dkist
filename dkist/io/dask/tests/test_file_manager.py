@@ -1,3 +1,4 @@
+import pickle
 from pathlib import Path
 
 import dask.array as da
@@ -244,3 +245,12 @@ def test_file_manager_slice_slice(large_visp_dataset):
     assert len(spectrum.files) == 1
     assert spectrum.files._fm.output_shape == stokesI.files._fm.output_shape[1:]
     assert spectrum.files._fm._striped_external_array.loader_array.shape == ()
+
+
+def test_pickle_sliced_file_manager(file_manager):
+    sliced = file_manager[2:5]
+
+    unpickled = pickle.loads(pickle.dumps(sliced))
+
+    assert unpickled.output_shape == sliced.output_shape
+    assert_allclose(unpickled._generate_array().compute(), sliced._generate_array().compute())

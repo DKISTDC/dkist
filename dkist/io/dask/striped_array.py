@@ -224,6 +224,10 @@ class StripedExternalArrayView(BaseStripedExternalArray):
         self.parent_slice = new_slice
 
     def __getattr__(self, attr):
+        # While unpickling the slots aren't set yet, so delegating them to the
+        # parent would recurse forever.
+        if attr in StripedExternalArrayView.__slots__:
+            raise AttributeError(attr)
         return getattr(self.parent, attr)
 
     def __str__(self):
