@@ -1,0 +1,1 @@
+Fix a ``RecursionError`` when unpickling a sliced dataset.
